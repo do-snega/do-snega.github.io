@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#102d42">
+<meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>Зимнее письмо</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;min-height:100svh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 43%,#193f56,transparent 58%),#102d42;color:#fff3d4;text-align:center}
+main{width:min(90vw,410px);padding:28px 8px}
+h1{font:italic 400 clamp(29px,7vw,37px)/1.2 Georgia,serif;letter-spacing:-.03em;margin:19px 0 12px}
+p,button,noscript{font:16px/1.5 system-ui,sans-serif}
+p{margin:0 auto;width:min(295px,100%);color:#ede2cc}
+button{color:#102d42;background:#ffe0a2;border:0;border-radius:26px;padding:11px 22px;cursor:pointer;margin-top:22px}
+progress{display:block;width:136px;height:3px;margin:25px auto 0;border:0;border-radius:4px;overflow:hidden;background:#335368;accent-color:#ffe0a2;appearance:none}
+progress::-webkit-progress-bar{background:#335368}
+progress::-webkit-progress-value{background:#ffe0a2}
+progress::-moz-progress-bar{background:#ffe0a2}
+[hidden]{display:none}
+@media (prefers-reduced-motion:no-preference){svg{animation:drift 3s ease-in-out infinite alternate}@keyframes drift{from{transform:rotate(-6deg)}to{transform:translateY(-6px) rotate(3deg)}}}
+</style>
+</head>
+<body>
+<main>
+<svg width="142" height="90" viewBox="0 0 142 90" aria-hidden="true">
+<path fill="#ffda91" d="M17 7q.5 10 8 11-7.5 1-8 11-.5-10-8-11 7.5-1 8-11m108 37q.6 9 8 10-7.4 1-8 10-.6-9-8-10 7.4-1 8-10M108 3q.6 6 6 7-5.4 1-6 7-.6-6-6-7 5.4-1 6-7"/>
+<g fill="#fff3d4"><circle cx="7" cy="50" r="1.6"/><circle cx="37" cy="8" r="1.2"/><circle cx="24" cy="78" r="1.2"/><circle cx="135" cy="23" r="1.5"/></g>
+<g transform="rotate(-8 71 47)"><rect x="30" y="21" width="82" height="54" rx="3" fill="#fff3d4"/>
+<path d="M30 74l41-31 41 31M30 23l41 30 41-30" fill="#ffefd0" stroke="#cf9957" stroke-width="1.4"/>
+<path d="M71 60C49 47 66 40 71 48 78 39 92 48 71 60" fill="#c83423"/></g>
+</svg>
+<h1 aria-live="polite">Зимнее письмо</h1>
+<p></p>
+<progress max="1" value="0" aria-label="Загрузка" hidden></progress>
+<button hidden>Попробовать ещё раз</button>
+<noscript>Включи JavaScript и открой ссылку заново.</noscript>
+</main>
+<script>
+(async () => {
+  const title = document.querySelector('h1'), note = document.querySelector('p')
+  const bar = document.querySelector('progress'), button = document.querySelector('button')
+  button.onclick = () => location.reload()
+  addEventListener('hashchange', () => location.reload())
+  const fragment = location.hash.slice(1)
+  function message(heading, text, retry = false) {
+    title.textContent = heading
+    note.textContent = text
+    bar.hidden = true
+    button.hidden = !retry
+  }
+  if (!/^[\w-]{22}$/.test(fragment)) return message('Зимнее письмо', 'Чтобы прочитать письмо, наведи камеру на QR-код с открытки.')
+  if (!globalThis.crypto?.subtle || !globalThis.DecompressionStream)
+    return message('Почти готово', 'Открой ссылку в актуальной версии Safari или Chrome по HTTPS.')
+  title.textContent = 'Открываю письмо…'
+  bar.hidden = false
+  let data
+  try {
+    const response = await fetch('./letter.bin?v=187cf187c77de1', {credentials:'omit', referrerPolicy:'no-referrer'})
+    if (!response.ok) throw Error()
+    const reader = response.body.getReader(), chunks = []
+    let received = 0
+    while (true) {
+      const {done, value} = await reader.read()
+      if (done) break
+      received += value.byteLength
+      chunks.push(value)
+      bar.value = Math.min(0.96, received / 5626583 * 0.96)
+    }
+    data = new Uint8Array(await new Blob(chunks).arrayBuffer())
+    if (data.length < 29) throw Error()
+  } catch {
+    return message('Письмо ещё в пути', 'Проверь интернет и попробуй снова.', true)
+  }
+  let html
+  try {
+    const keyBytes = Uint8Array.from(atob(fragment.replace(/-/g,'+').replace(/_/g,'/')+'=='), c => c.charCodeAt(0))
+    const key = await crypto.subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['decrypt'])
+    const raw = await crypto.subtle.decrypt({name:'AES-GCM',iv:data.subarray(0,12)}, key, data.subarray(12))
+    html = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
+  } catch {
+    return message('Не удалось открыть письмо', 'Отсканируй QR-код с открытки ещё раз или открой полную ссылку.', true)
+  }
+  bar.value = 1
+  document.open()
+  document.write(html)
+  document.close()
+})()
+</script>
+</body>
+</html>
